@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EDURA Result Table Structure Diagnostic</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f8f9fa;
+            padding: 2rem;
+        }
+        .card {
+            margin-bottom: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        pre {
+            background-color: #f1f3f5;
+            padding: 1rem;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.85rem;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .code-block {
+            background-color: #f8f9fa;
+            padding: 1rem;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+            word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="mb-4">📊 Table Structure Diagnostic</h1>
+
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">Purpose</h5>
+            </div>
+            <div class="card-body">
+                <p>This tool will check the actual column names in the <strong>edura_result</strong> table and give you the correct SQL commands.</p>
+                <p>Then you can fix the "Result not published" error.</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">STEP 1: Check Column Names</h5>
+            </div>
+            <div class="card-body">
+                <p>Enter a student name to confirm we can access the database, then we'll query the actual column structure.</p>
+                <form id="columnCheckForm">
+                    <div class="mb-3">
+                        <label class="form-label">Student Name</label>
+                        <input type="text" class="form-control" id="studentNameCheck" placeholder="Enter student name (any)" value="Test">
+                    </div>
+                    <button type="submit" class="btn btn-primary">Check Column Structure</button>
+                </form>
+            </div>
+        </div>
+
+        <div id="columnResults" class="d-none">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">📋 Column Structure Results</h5>
+                </div>
+                <div class="card-body">
+                    <h6>Column Names Found:</h6>
+                    <pre id="columnNames"></pre>
+                </div>
+            </div>
+
+            <div class="card border-success">
+                <div class="card-header bg-success text-white">
+                    <h5 class="mb-0">✅ Run These SQL Commands</h5>
+                </div>
+                <div class="card-body">
+                    <p>Use these exact SQL commands based on the column structure we discovered:</p>
+                    <div class="code-block" id="fixCommands"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        const form = document.getElementById('columnCheckForm');
+        const resultsDiv = document.getElementById('columnResults');
+        const columnNamesDiv = document.getElementById('columnNames');
+        const fixCommandsDiv = document.getElementById('fixCommands');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            resultsDiv.classList.remove('d-none');
+
+            const supabaseUrl = 'https://btnatydmfunhwgoeguus.supabase.co';
+            const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ0bmF0eWRtZnVuaHdnb2VndXVzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzY0NDE4NDQsImV4cCI6MjA1MjAxNzg0NH0.1A5SkIt0Ztr289V5SKw0_R86-6uw7z9XBIVOZwsmIEU';
+
+            const { createClient } = supabase;
+            const supabase = createClient(supabaseUrl, supabaseKey);
+
+            resultsDiv.innerHTML = '<div class="text-center"><div class="spinner-border" role="status"><span class="visually-hidden">Loading...</span></div><p class="mt-2">Checking table structure...</p></div>';
+
+            try {
+                // First verify we can access the database with a simple query
+                // Try different possible column names for publish state
+                const possiblePublishColumns = [
+                    'uploadresult',
+                    'upload_result',
+                    'uploadResult',
+                    'upload_result_upload_result',
+                    'publish_state',
+                    'publishState',
+                    'is_published'
+                ];
+
+                let columnQuery = `
+                    SELECT column_name
+                    FROM information_schema.columns
+                    WHERE table_name = 'edura_result'
+                    ORDER BY ordinal_position
+                `;
+
+                const { data, error } = await supabase.rpc('exec_sql', { sql_query: columnQuery })
+                    .catch(async () => {
+                        // If RPC doesn't work, try a direct query
+                        return await supabase
+                            .from('edura_result')
+                            .select('*')
+                            .limit(1);
+                    });
+
+                if (error) {
+                    throw error;
+                }
+
+                let columns = [];
+                if (data && Array.isArray(data)) {
+                    columns = data.map(d => {
+                        const colName = d.column_name || d;
+                        return {
+                            name: colName,
+                            label: colName
+                                .replace(/_/g, ' ')
+                                .replace(/([A-Z])/g, ' $1')
+                                .trim()
+                        };
+                    });
+                }
+
+                // Also try to get an actual result row to see real column names
+                const { sampleResult, error: sampleError } = await supabase
+                    .from('edura_result')
+                    .select('*')
+                    .limit(1)
+                    .maybeSingle();
+
+                if (sampleResult && Object.keys(sampleResult).length > 0) {
+                    columns = Object.keys(sampleResult).map(col => ({
+                        name: col,
+                        label: col
+                            .replace(/_/g, ' ')
+                            .replace(/([A-Z])/g, ' $1')
+                            .trim()
+                    }));
+                }
+
+                // Display columns
+                columnNamesDiv.innerHTML = columns.length > 0
+                    ? columns.map(c => `<div><strong>${c.label}:</strong> <code>${c.name}</code></div>`).join('')
+                    : '<div class="text-warning">⚠ Could not determine column structure. Please run the SQL manually.</div>';
+
+                // Generate fix commands
+                const uploadCol = columns.find(c =>
+                    c.name.toLowerCase().includes('upload') ||
+                    c.name.toLowerCase().includes('is_published')
+                );
+                const publishStateCol = columns.find(c =>
+                    c.name.toLowerCase().includes('publish') && c.name.toLowerCase().includes('state')
+                );
+
+                let fixCommands = `-- TABLE STRUCTURE (${columns.length} columns)\n`;
+                columns.slice(0, 20).forEach(c => {
+                    fixCommands += `-- • ${c.label}: ${c.name}\n`;
+                });
+                fixCommands += '\n-- RECOMMENDED FIX:\n';
+
+                if (uploadCol) {
+                    fixCommands += `-- Enable uploadResult enablement (using column: ${uploadCol.name})\n`;
+                    fixCommands += `UPDATE edura_result\n`;
+                    fixCommands += `SET ${uploadCol.name} = true\n`;
+                    fixCommands += `WHERE ${uploadCol.name} != true;\n\n`;
+                    fixCommands += `-- Verify the update worked:\n`;
+                    fixCommands += `SELECT id, studentId, ${uploadCol.name}, publish_state\n`;
+                    fixCommands += `FROM edura_result\n`;
+                    fixCommands += `LIMIT 10;\n`;
+                } else if (publishStateCol) {
+                    fixCommands += `-- Enable publish_state for all terms:\n`;
+                    fixCommands += `UPDATE edura_result\n`;
+                    fixCommands += `SET ${publishStateCol} = COALESCE(${publishStateCol}, '{}'::jsonb) || '{"term1_general": true, "term2_general": true, "term3_general": true}'::jsonb\n`;
+                    fixCommands += `WHERE ${publishStateCol} IS NOT NULL;\n\n`;
+                } else {
+                    fixCommands += `-- NO PUBLISH DISABLED COLUMN FOUND\n`;
+                    fixCommands += `-- The columns we see are:\n`;
+                    columns.forEach(c => {
+                        fixCommands += `-- • ${c.name}\n`;
+                    });
+                    fixCommands += `\n-- You need to:\n`;
+                    fixCommands += `-- 1. Add a column to control publishing: \n`;
+                    fixCommands += `// ALTER TABLE edura_result ADD COLUMN upload_result BOOLEAN DEFAULT true; -- or similar\n\n`;
+                    fixCommands += `-- 2. Then set it:\n`;
+                    fixCommands += `// UPDATE edura_result SET upload_result = true;`;
+                }
+
+                fixCommandsDiv.textContent = fixCommands;
+
+            } catch (err) {
+                columnNamesDiv.innerHTML = `<div class="alert alert-danger">
+                    <strong>Error:</strong> ${err.message}
+                </div>`;
+                fixCommandsDiv.textContent = `-- ERROR: ${err.message}
+
+-- Please try these manual steps:
+
+1. Open your Supabase SQL Editor at:
+   https://supabase.com/dashboard/project/btnatydmfunhwgoeguus/sql/new
+
+2. Run this query to check table structure:
+\`\`\`sql
+SELECT column_name
+FROM information_schema.columns
+WHERE table_name = 'edura_result';
+\`\`\`
+
+3. Check if you see:
+   - "upload_result" or "uploadresult" column
+   - "publish_state" column
+
+4. Then run the appropriate UPDATE command based on what you found.`;
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Result Publish Diagnostic</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f8f9fa;
+            padding: 2rem;
+        }
+        .card {
+            margin-bottom: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .code-block {
+            background-color: #f1f3f5;
+            padding: 1rem;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+            word-break: break-all;
+        }
+        .badge {
+            font-size: 0.75rem;
+            padding: 0.35em 0.65em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="mb-4">📊 Result Publish Diagnostic Tool</h1>
+
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">Instructions</h5>
+            </div>
+            <div class="card-body">
+                <p>This tool will help you diagnose and fix the "Result not published" error.</p>
+                <ol>
+                    <li>Enter the student name you're trying to check results for.</li>
+                    <li>The tool will check the database and show:
+                        <ul>
+                            <li>Whether the student exists in the database</li>
+                            <li>Whether their results are in the correct table</li>
+                            <li>The current publish state (what's checked/what's missing)</li>
+                        </ul>
+                    </li>
+                    <li>Click "Get Diagnosis" to see results.</li>
+                </ol>
+            </div>
+        </div>
+
+        <form id="diagnosticForm">
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    <label class="form-label">Student Name<span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="studentName" placeholder="Full name as registered" required>
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label class="form-label">Result Type</label>
+                    <select class="form-select" id="resultType">
+                        <option value="general">General Term Result</option>
+                        <option value="midterm">Midterm Result</option>
+                    </select>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary w-100">
+                <span>🔍</span> Get Diagnosis
+            </button>
+        </form>
+
+        <div id="diagnosticResults" class="d-none">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">📋 Diagnostic Results</h5>
+                </div>
+                <div class="card-body" id="resultContent">
+                    <!-- Results will be injected here -->
+                </div>
+            </div>
+
+            <div class="card border-success">
+                <div class="card-header bg-success text-white">
+                    <h5 class="mb-0">✅ Apply These SQL Commands</h5>
+                </div>
+                <div class="card-body">
+                    <p>Use this script to enable viewing of the student's results:</p>
+                    <div class="code-block" id="fixScript"></div>
+                    <button class="btn btn-success btn-sm mt-3" onclick="copyToClipboard()">📋 Copy SQL to Clipboard</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        const form = document.getElementById('diagnosticForm');
+        const resultsDiv = document.getElementById('diagnosticResults');
+        const resultContent = document.getElementById('resultContent');
+        const fixScriptDiv = document.getElementById('fixScript');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            resultsDiv.classList.remove('d-none');
+
+            const studentName = document.getElementById('studentName').value.trim();
+            const resultType = document.getElementById('resultType').value;
+
+            if (!studentName) {
+                alert('Please enter the student name');
+                return;
+            }
+
+            resultContent.innerHTML = '<div class="text-center"><div class="spinner-border" role="status"><span class="visually-hidden">Loading...</span></div><p class="mt-2">Checking database...</p></div>';
+
+            const supabaseUrl = 'https://btnatydmfunhwgoeguus.supabase.co';
+            const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ0bmF0eWRtZnVuaHdnb2VndXVzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzY0NDE4NDQsImV4cCI6MjA1MjAxNzg0NH0.1A5SkIt0Ztr289V5SKw0_R86-6uw7z9XBIVOZwsmIEU';
+
+            const { createClient } = supabase;
+            const supabase = createClient(supabaseUrl, supabaseKey);
+
+            try {
+                // Step 1: Find student
+                const { student, error: studentError } = await supabase
+                    .from('edura_student')
+                    .select('*')
+                    .ilike('name', studentName)
+                    .limit(1)
+                    .maybeSingle();
+
+                if (studentError || !student) {
+                    showResults({
+                        student: null,
+                        studentError: studentError?.message || 'Student not found',
+                        hasResult: false,
+                        resultError: null,
+                        publishState: null,
+                        uploadResult: null,
+                        fixRequired: true,
+                        fixScript: `-- Student not found. Please verify the name in the database.
+-- You can find the correct student names by running:
+-- SELECT name, token FROM edura_student WHERE 1=1;`
+                    });
+                    return;
+                }
+
+                // Step 2: Find result
+                let { resultData, error: resultError } = await supabase
+                    .from('edura_result')
+                    .select('*')
+                    .eq('studentId', student.id)
+                    .order('id', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+
+                // If not found in edura_result, check archived
+                if (!resultData && !resultError) {
+                    const { archivedData, error: archivedError } = await supabase
+                        .from('edura_result_history')
+                        .select('*')
+                        .eq('studentId', student.id)
+                        .order('archived_at', { ascending: false })
+                        .limit(1)
+                        .maybeSingle();
+
+                    if (archivedError) {
+                        resultError = archivedError;
+                        resultData = archivedData;
+                    }
+                }
+
+                if (resultError) {
+                    showResults({
+                        student: student,
+                        isStudentFound: true,
+                        studentError: null,
+                        hasResult: null,
+                        resultError: resultError.message,
+                        publishState: null,
+                        uploadResult: null,
+                        fixRequired: true,
+                        fixScript: `-- Error accessing results: ${resultError.message}
+-- Please check your database connection and table permissions.`
+                    });
+                    return;
+                }
+
+                if (!resultData) {
+                    showResults({
+                        student: student,
+                        isStudentFound: true,
+                        studentError: null,
+                        hasResult: false,
+                        resultError: null,
+                        publishState: null,
+                        uploadResult: null,
+                        fixRequired: false,
+                        fixScript: `-- No result data found for student ${student.name}
+-- Results haven't been uploaded yet.
+-- Ask administrator to upload results first.`
+                    });
+                    return;
+                }
+
+                // Step 3: Determine publish status
+                const key = resultType === 'general' ? 'term1_general' : 'term1_midterm';
+
+                const hasPublishState = resultData.publish_state &&
+                    typeof resultData.publish_state === 'object' &&
+                    Object.prototype.hasOwnProperty.call(resultData.publish_state, key);
+
+                const isPublished = hasPublishState
+                    ? resultData.publish_state[key] === true
+                    : resultData.uploadResult === true;
+
+                showResults({
+                    student: student,
+                    isStudentFound: true,
+                    studentError: null,
+                    hasResult: true,
+                    resultError: null,
+                    publishState: resultData.publish_state,
+                    uploadResult: resultData.uploadResult,
+                    termKey: key,
+                    isPublished: isPublished,
+                    fixRequired: !isPublished,
+                    fixScript: isPublished ? null : generateFixScript(student.id, student.name, resultType, resultData)
+                });
+
+            } catch (err) {
+                resultContent.innerHTML = `
+                    <div class="alert alert-danger">
+                        <strong>Error:</strong> ${err.message}
+                    </div>
+                    <div class="code-block">${err.stack || 'No stack trace'}</div>
+                `;
+            }
+        });
+
+        function showResults(data) {
+            const tbody = document.createElement('div');
+            tbody.innerHTML = `
+                <table class="table table-bordered table-sm">
+                    <tr><td><strong>Student Found:</strong></td><td>${data.isStudentFound ? '✅ Yes' : '❌ No'}</td></tr>
+                    <tr><td><strong>Student Name:</strong></td><td><code>${data.student?.name || 'N/A'}</code></td></tr>
+                    <tr><td><strong>Student ID:</strong></td><td><code>${data.student?.id || 'N/A'}</code></td></tr>
+                    <tr><td><strong>Token:</strong></td><td><code>${data.student?.token || 'N/A'}</code></td></tr>
+                    <tr><td><strong>Result Exists:</strong></td><td>${data.hasResult ? '✅ Yes' : '❌ No'}</td></tr>
+                    <tr><td><strong>Result Type:</strong></td><td><code>${data.resultType || 'General'}</code></td></tr>
+                    <tr><td><strong>publish_state:</strong></td><td><pre>${JSON.stringify(data.publishState, null, 2) || 'null'}</pre></td></tr>
+                    <tr><td><strong>uploadResult:</strong></td><td><code>${data.uploadResult === true ? 'true' : 'false'}</code></td></tr>
+                    <tr><td><strong>Term Key:</strong></td><td><code>${data.termKey || 'term1_general'}</code></td></tr>
+                    <tr><td><strong>🚨 Currently Published:</strong></td><td>${data.isPublished ? '✅ Yes' : '❌ No - THIS IS THE PROBLEM!'}</td></tr>
+                </table>
+            `;
+
+            resultContent.innerHTML = tbody.innerHTML;
+
+            if (data.fixRequired && data.fixScript) {
+                fixScriptDiv.textContent = data.fixScript;
+            } else if (!data.fixRequired) {
+                const alertDiv = document.createElement('div');
+                alertDiv.className = 'alert alert-success';
+                alertDiv.innerHTML = '<strong>✅</strong> The result is published! If you still see the error, try clearing your browser cache/localStorage and reloading.';
+                resultContent.appendChild(alertDiv);
+                fixScriptDiv.textContent = '-- Not needed - result already published';
+            } else if (data.fixScript) {
+                fixScriptDiv.textContent = data.fixScript;
+            }
+        }
+
+        function generateFixScript(studentId, studentName, resultType, resultData) {
+            return `-- FIX: Publish result for ${studentName}
+-- Replace 'student_id_here' with the actual student ID (${studentId})
+
+-- Step 1: Enable the legacy uploadResult flag
+UPDATE edura_result
+SET uploadResult = true
+WHERE studentId = ${studentId}
+LIMIT 1;
+
+-- Step 2: Verify the result was updated
+SELECT id, studentId, uploadResult, publish_state
+FROM edura_result
+WHERE studentId = ${studentId} LIMIT 1;
+
+-- After running, try to view the result again. If it still doesn't work,
+-- we'll need to check if the publish_state column is configured correctly.`;
+        }
+
+        function copyToClipboard() {
+            const script = document.getElementById('fixScript').textContent;
+            navigator.clipboard.writeText(script).then(() => {
+                const btn = event.target;
+                const originalText = btn.textContent;
+                btn.textContent = '✅ Copied!';
+                setTimeout(() => btn.textContent = originalText, 2000);
+            });
+        }
+    </script>
+</body>
+</html>
