@@ -1,17 +1,34 @@
 /* =====================================================================
-   Student login — custom authenticated screen.
-   Two-panel: brand showcase (desktop) + centered glass form card.
-   Brand blue accent (#004bb5) matches the admin dashboard.
+   Student portal sign-in — brand blue split screen with a focused card.
+   Palette: #012465 (deep brand) / #004bb5 (brand) / #fea919 (gold accent).
+   Dark mode keeps blue labels and the primary button bright and readable.
    ===================================================================== */
 
 :root {
   --stu-brand: #004bb5;
+  --stu-brand-deep: #012465;
   --stu-brand-600: #0057b8;
-  --stu-brand-700: #124e8c;
+  --stu-gold: #fea919;
   --stu-ink: #0f172a;
-  --stu-muted: #6b7280;
-  --stu-line: #e5e7eb;
+  --stu-muted: #64748b;
+  --stu-line: #e2e8f0;
+  --stu-card: #ffffff;
+  --stu-field: #f8fafc;
   --stu-ring: rgba(0, 75, 181, 0.18);
+  --stu-surface: #f4f7fb;
+}
+
+html[data-theme="dark"] {
+  --stu-brand: #6ea8ff;
+  --stu-brand-deep: #8ab8ff;
+  --stu-brand-600: #82b6ff;
+  --stu-ink: #e6edf7;
+  --stu-muted: #9aa8bf;
+  --stu-line: #24314a;
+  --stu-card: #121a2a;
+  --stu-field: #0f1726;
+  --stu-ring: rgba(110, 168, 255, 0.3);
+  --stu-surface: #0b1220;
 }
 
 * { box-sizing: border-box; }
@@ -19,99 +36,286 @@
 .stu-login-root {
   min-height: 100vh;
   width: 100%;
+  padding: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
   background:
-    radial-gradient(1100px 600px at 100% -10%, rgba(0, 75, 181,.12), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, rgba(0, 75, 181,.10), transparent 60%),
-    #f4f7f3;
+    radial-gradient(1100px 620px at 100% -10%, rgba(0, 75, 181, 0.2), transparent 60%),
+    radial-gradient(900px 520px at -10% 110%, rgba(1, 36, 101, 0.16), transparent 60%),
+    var(--stu-surface);
   color: var(--stu-ink);
   font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+  position: relative;
 }
 
-/* ---------------- Form panel ---------------- */
-.stu-login-main {
-  display: flex; align-items: center; justify-content: center;
-  width: 100%;
-}
-.stu-login-card {
-  width: 100%; max-width: 420px;
-  background: #fff;
+.stu-login-theme {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 20;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
   border: 1px solid var(--stu-line);
-  border-radius: 22px;
-  padding: 36px 34px 30px;
-  box-shadow: 0 24px 60px rgba(15, 23, 42, .10);
-  animation: stu-login-rise .5s ease both;
+  background: var(--stu-card);
+  color: var(--stu-brand);
+  font-size: 1.2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.12);
 }
-@keyframes stu-login-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+html[data-theme="dark"] .stu-login-theme {
+  color: #8ab8ff;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
 
-.stu-login-head { text-align: center; margin-bottom: 24px; }
-.stu-login-logo { width: 62px; height: 62px; border-radius: 16px; object-fit: cover; box-shadow: 0 8px 20px rgba(0,0,0,.12); }
-.stu-login-head h1 { font-size: 1.5rem; font-weight: 800; margin: 14px 0 2px; }
-.stu-login-head p { margin: 0; color: var(--stu-muted); font-size: .95rem; }
+.stu-login-shell {
+  width: 100%;
+  max-width: 1040px;
+  min-height: 620px;
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  border-radius: 28px;
+  overflow: hidden;
+  background: var(--stu-card);
+  border: 1px solid var(--stu-line);
+  box-shadow: 0 30px 80px rgba(15, 23, 42, 0.18);
+}
+
+/* ---------------- brand showcase ---------------- */
+.stu-login-showcase {
+  position: relative;
+  color: #ffffff;
+  padding: 48px 44px;
+  background:
+    radial-gradient(680px 420px at 100% 0%, rgba(254, 169, 25, 0.18), transparent 55%),
+    linear-gradient(145deg, #012465 0%, #00398f 52%, #004bb5 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+.stu-login-showcase::after {
+  content: "";
+  position: absolute;
+  inset: auto -80px -120px auto;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.stu-login-showcase-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  position: relative;
+  z-index: 1;
+}
+.stu-login-showcase-brand img {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  object-fit: cover;
+  border: 2px solid rgba(255, 255, 255, 0.32);
+}
+.stu-login-eyebrow {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: #cfe0ff;
+}
+.stu-login-showcase-brand h1 {
+  margin: 4px 0 0;
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+.stu-login-tagline {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: 1.35rem;
+  line-height: 1.45;
+  font-weight: 600;
+  max-width: 30ch;
+  color: #f5f9ff;
+}
+.stu-login-points {
+  position: relative;
+  z-index: 1;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.stu-login-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 0.94rem;
+  line-height: 1.5;
+  color: #e3edff;
+}
+.stu-login-points svg {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffd47a;
+}
+.stu-login-help {
+  margin-top: auto;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: #d7e5ff;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.stu-login-help svg { flex: none; font-size: 1.1rem; color: #ffd47a; }
+
+/* ---------------- form card ---------------- */
+.stu-login-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 44px 40px;
+  background: var(--stu-card);
+}
+.stu-login-card { width: 100%; max-width: 380px; }
+
+.stu-login-head { margin-bottom: 26px; }
+.stu-login-logo {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  object-fit: cover;
+  display: none;
+}
+.stu-login-head h2 {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--stu-brand-deep);
+  letter-spacing: -0.3px;
+}
+.stu-login-head p {
+  margin: 8px 0 0;
+  color: var(--stu-muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
 
 .stu-login-field { display: block; margin-bottom: 16px; }
-.stu-login-label { display: block; font-size: .82rem; font-weight: 700; color: #374151; margin-bottom: 7px; letter-spacing: .2px; }
+.stu-login-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--stu-brand);
+  margin-bottom: 7px;
+  letter-spacing: 0.2px;
+}
 .stu-login-control {
-  display: flex; align-items: center; gap: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   border: 1.5px solid var(--stu-line);
   border-radius: 12px;
   padding: 0 12px;
-  background: #fbfcfb;
-  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+  background: var(--stu-field);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 .stu-login-control:focus-within {
   border-color: var(--stu-brand);
-  background: #fff;
+  background: var(--stu-card);
   box-shadow: 0 0 0 4px var(--stu-ring);
 }
-.stu-login-ic { font-size: 1.15rem; color: #9aa4b2; flex: none; }
+.stu-login-ic { font-size: 1.1rem; color: var(--stu-brand); flex: none; }
 .stu-login-control input {
-  flex: 1; min-width: 0;
-  border: 0; outline: 0; background: transparent;
-  padding: 12px 0; font-size: .98rem; color: var(--stu-ink);
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  padding: 12px 0;
+  font-size: 0.96rem;
+  color: var(--stu-ink);
 }
-.stu-login-control input::placeholder { color: #b6bcc6; }
+.stu-login-control input::placeholder { color: #9aa6b8; }
+html[data-theme="dark"] .stu-login-control input::placeholder { color: #5f6f89; }
 
 .stu-login-eye {
-  flex: none; border: 0; background: transparent; cursor: pointer;
-  color: #6b7280; font-size: 1.2rem; padding: 6px; border-radius: 8px;
-  display: inline-flex; align-items: center; transition: background .15s ease, color .15s ease;
+  flex: none;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--stu-muted);
+  font-size: 1.15rem;
+  padding: 6px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
 }
-.stu-login-eye:hover { background: #eef3ec; color: var(--stu-brand); }
+.stu-login-eye:hover { background: var(--stu-ring); color: var(--stu-brand); }
 
 .stu-login-submit {
-  margin-top: 6px; width: 100%;
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  border: 0; cursor: pointer;
-  color: #fff; font-size: 1rem; font-weight: 700;
-  padding: 13px 16px; border-radius: 12px;
-  background: linear-gradient(135deg, var(--stu-brand) 0%, var(--stu-brand-600) 100%);
-  box-shadow: 0 10px 22px rgba(0, 75, 181, .32);
-  transition: transform .06s ease, box-shadow .15s ease, filter .15s ease;
+  margin-top: 8px;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  cursor: pointer;
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #012465 0%, #004bb5 100%);
+  box-shadow: 0 12px 26px rgba(0, 75, 181, 0.32);
+  transition: transform 0.06s ease, box-shadow 0.15s ease, filter 0.15s ease;
 }
-.stu-login-submit:hover { filter: brightness(1.03); box-shadow: 0 12px 26px rgba(0, 75, 181,.38); }
+html[data-theme="dark"] .stu-login-submit {
+  background: linear-gradient(135deg, #1e5aa8 0%, #4a8df0 100%);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.5);
+  color: #ffffff;
+}
+.stu-login-submit:hover { filter: brightness(1.05); }
 .stu-login-submit:active { transform: translateY(1px); }
-.stu-login-submit:disabled { opacity: .65; cursor: not-allowed; }
+.stu-login-submit:disabled { opacity: 0.65; cursor: not-allowed; }
 
-.stu-login-divider { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: #9aa4b2; font-size: .82rem; }
-.stu-login-divider::before, .stu-login-divider::after { content: ""; flex: 1; height: 1px; background: var(--stu-line); }
-
-.stu-login-google {
-  width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-  border: 1.5px solid var(--stu-line); background: #fff; color: #374151;
-  font-size: .98rem; font-weight: 600; padding: 12px 16px; border-radius: 12px; cursor: pointer;
-  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+.stu-login-note {
+  margin: 18px 0 0;
+  text-align: center;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--stu-muted);
 }
-.stu-login-google:hover { background: #f7f9f7; border-color: #d7dde5; box-shadow: 0 4px 12px rgba(15,23,42,.06); }
-.stu-login-google:disabled { opacity: .65; cursor: not-allowed; }
-.stu-login-google svg { font-size: 1.2rem; color: #ea4335; }
 
-.stu-login-note { margin: 20px 0 0; text-align: center; font-size: .8rem; line-height: 1.5; color: var(--stu-muted); }
+/* ---------------- responsive ---------------- */
+@media (max-width: 900px) {
+  .stu-login-root { padding: 16px; }
+  .stu-login-shell { grid-template-columns: 1fr; min-height: 0; max-width: 460px; }
+  .stu-login-showcase { display: none; }
+  .stu-login-main { padding: 34px 26px 30px; }
+  .stu-login-logo { display: block; margin-bottom: 14px; }
+}
 
-/* ---------------- Responsive ---------------- */
 @media (max-width: 420px) {
-  .stu-login-card { padding: 28px 20px; border-radius: 18px; }
+  .stu-login-main { padding: 28px 18px; }
+  .stu-login-head h2 { font-size: 1.5rem; }
 }

@@ -1,41 +1,253 @@
 "use client";
 
-import { useState } from "react";
-import { useSupabase } from "../utils/supabaseClient";
+import { useEffect, useMemo, useState } from "react";
+import {
+  RiFileTextLine,
+  RiSearchLine,
+  RiTimeLine,
+  RiAttachment2,
+  RiCheckboxCircleLine,
+  RiAlertLine,
+  RiBookOpenLine,
+  RiCalendarLine,
+} from "react-icons/ri";
+
+import { useStudentScope } from "../utils/studentScope";
+import {
+  daysUntil,
+  fetchAssignments,
+  formatDate,
+  formatDateTime,
+  resolveAttachmentUrl,
+} from "../utils/studentData";
+import { PageHeader, LoadingBlock, EmptyState, Pill } from "../components/StudentUI";
+
+const statusFor = (item) => {
+  if (item.submission) return "submitted";
+  return (daysUntil(item.due_date) ?? 0) < 0 ? "overdue" : "pending";
+};
+
+const dueText = (item) => {
+  if (item.submission) return `Submitted ${formatDateTime(item.submission.submitted_at)}`;
+  const days = daysUntil(item.due_date);
+  if (days === null) return "No due date";
+  if (days < 0) return `Overdue by ${Math.abs(days)} day${Math.abs(days) === 1 ? "" : "s"}`;
+  if (days === 0) return "Due today";
+  if (days === 1) return "Due tomorrow";
+  return `Due in ${days} days`;
+};
+
+const statusTone = { pending: "brand", overdue: "red", submitted: "green" };
+const statusLabel = { pending: "To do", overdue: "Overdue", submitted: "Submitted" };
 
 export default function StudentAssignments() {
-  const { supabase, student } = useSupabase();
-  const [assignments, setAssignments] = useState([]);
+  const { student } = useStudentScope();
+  const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [tab, setTab] = useState("all");
 
   useEffect(() => {
-    if (!supabase) return;
+    let alive = true;
+    if (!student) return () => { alive = false; };
 
-    supabase
-      .from("student_assignments")
-      .select("*")
-      .order("due_date", { ascending: true })
-      .then(({ data }) => {
-        setAssignments(data || []);
-        setLoading(false);
+    (async () => {
+      try {
+        setLoading(true);
+        const data = await fetchAssignments(student);
+        if (alive) setRows(data);
+      } catch (err) {
+        console.error(err);
+        if (alive) setError("Assignments could not be loaded. Please try again.");
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
+
+    return () => { alive = false; };
+  }, [student?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const counts = useMemo(() => {
+    const base = { all: rows.length, pending: 0, overdue: 0, submitted: 0 };
+    rows.forEach((item) => {
+      base[statusFor(item)] += 1;
+    });
+    return base;
+  }, [rows]);
+
+  const visible = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    const rank = { pending: 0, overdue: 1, submitted: 2 };
+    return rows
+      .filter((item) => {
+        if (tab !== "all" && statusFor(item) !== tab) return false;
+        if (!search) return true;
+        return `${item.title || ""} ${item.subject || ""} ${item.instructions || ""}`
+          .toLowerCase()
+          .includes(search);
       })
-      .catch(() => setLoading(false));
-  }, [supabase]);
-
-  if (loading) return <p>Loading assignments...</p>;
+      .sort((a, b) => {
+        const byStatus = rank[statusFor(a)] - rank[statusFor(b)];
+        if (byStatus) return byStatus;
+        if (statusFor(a) === "submitted") {
+          return new Date(b.submission?.submitted_at || 0) - new Date(a.submission?.submitted_at || 0);
+        }
+        return String(a.due_date || "9999").localeCompare(String(b.due_date || "9999"));
+      });
+  }, [rows, tab, query]);
 
   return (
-    <div className="assignments-container">
-      <h2>Assignments</h2>
-      {loading ? <p>Loading...</p> : (
-        assignments.map((assign, i) => (
-          <div key={i} className="assignment">
-            <h3>{assign.title}</h3>
-            <p>Due: {new Date(assign.due_date).toLocaleDateString()}</p>
-            <p>{assign.description}</p>
-          </div>
-        ))
+    <div className="sp-page">
+      <PageHeader
+        icon={RiFileTextLine}
+        title="Assignments"
+        subtitle="Classwork, homework and projects set by your teachers."
+      />
+
+      <div className="sp-toolbar">
+        <div className="sp-search">
+          <RiSearchLine />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search by title or subject…"
+            aria-label="Search assignments"
+          />
+        </div>
+        <div className="sp-tabs" role="tablist" aria-label="Assignment filters">
+          {[
+            ["all", "All"],
+            ["pending", "To do"],
+            ["overdue", "Overdue"],
+            ["submitted", "Submitted"],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={"sp-tab" + (tab === id ? " active" : "")}
+              onClick={() => setTab(id)}
+            >
+              {label} ({counts[id]})
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading ? (
+        <LoadingBlock label="Loading assignments…" />
+      ) : error ? (
+        <div className="sp-note">{error}</div>
+      ) : visible.length === 0 ? (
+        <EmptyState
+          icon={tab === "overdue" ? RiAlertLine : tab === "submitted" ? RiCheckboxCircleLine : RiFileTextLine}
+          title={
+            rows.length === 0
+              ? "No assignments yet"
+              : tab === "overdue"
+                ? "Nothing overdue"
+                : tab === "submitted"
+                  ? "Nothing submitted yet"
+                  : "No matching assignments"
+          }
+          text={
+            rows.length === 0
+              ? "When a teacher sets classwork or homework for your class, it will appear here."
+              : "Try another filter or search word."
+          }
+        />
+      ) : (
+        <div className="sp-grid sp-grid-2">
+          {visible.map((item) => {
+            const status = statusFor(item);
+            const attachment = resolveAttachmentUrl(item.attachment_url);
+            const submittedFile = resolveAttachmentUrl(item.submission?.file_url);
+            return (
+              <article key={item.id} className="sp-card">
+                <div className="sp-feed-head" style={{ marginBottom: 8 }}>
+                  <h2 className="sp-feed-title">{item.title}</h2>
+                  <Pill tone={statusTone[status]}>{statusLabel[status]}</Pill>
+                </div>
+
+                <div className="sp-feed-meta" style={{ marginBottom: 10 }}>
+                  <Pill tone="brand">{item.subject || "General"}</Pill>
+                  {item.assignment_type ? <span>{item.assignment_type}</span> : null}
+                  {item.term ? <span>· {item.term}</span> : null}
+                </div>
+
+                {item.instructions ? (
+                  <p className="sp-feed-text" style={{ marginBottom: 12 }}>
+                    {item.instructions}
+                  </p>
+                ) : null}
+
+                <div className="sp-feed-meta">
+                  <span>
+                    <RiCalendarLine style={{ verticalAlign: "-2px", marginRight: 3 }} />
+                    {formatDate(item.due_date)}
+                  </span>
+                  <span>·</span>
+                  <span>{dueText(item)}</span>
+                </div>
+
+                {attachment || submittedFile || item.submission?.submission_text ? (
+                  <div className="sp-divider" />
+                ) : null}
+
+                {attachment ? (
+                  <div className="sp-feed-actions">
+                    <a
+                      className="sp-btn soft sm"
+                      href={attachment}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <RiAttachment2 /> Open attachment
+                    </a>
+                  </div>
+                ) : null}
+
+                {item.submission ? (
+                  <div className="sp-stack" style={{ marginTop: attachment ? 10 : 0 }}>
+                    <div className="sp-feed-meta">
+                      <RiCheckboxCircleLine style={{ color: "var(--sp-green)" }} />
+                      <span>
+                        Submitted {formatDateTime(item.submission.submitted_at)}
+                        {item.submission.status ? ` · ${item.submission.status}` : ""}
+                      </span>
+                    </div>
+                    {item.submission.submission_text ? (
+                      <p className="sp-feed-text">{item.submission.submission_text}</p>
+                    ) : null}
+                    {submittedFile ? (
+                      <a
+                        className="sp-btn ghost sm"
+                        href={submittedFile}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <RiAttachment2 /> View submitted file
+                      </a>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="sp-small sp-muted" style={{ margin: "10px 0 0" }}>
+                    <RiBookOpenLine style={{ verticalAlign: "-2px", marginRight: 4 }} />
+                    Submit through your teacher or the class submission window.
+                  </p>
+                )}
+              </article>
+            );
+          })}
+        </div>
       )}
+
+      {!loading && rows.length > 0 ? (
+        <p className="sp-small sp-muted">
+          <RiTimeLine style={{ verticalAlign: "-2px", marginRight: 4 }} />
+          Showing {visible.length} of {rows.length} assignments.
+        </p>
+      ) : null}
     </div>
   );
 }

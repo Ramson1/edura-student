@@ -15,11 +15,13 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
-// Create the Supabase client
+// Create the Supabase client. The student portal does not use Supabase Auth
+// (sessions are the name+token pair in studentScope.js), so auth persistence is
+// disabled and only the REST/storage APIs are used.
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
-    autoRefreshToken: true,
-    persistSession: true,
+    autoRefreshToken: false,
+    persistSession: false,
     detectSessionInUrl: false,
   },
 });

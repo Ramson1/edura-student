@@ -2,25 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { RiArrowLeftLine, RiLoader4Line, RiShieldCheckLine } from "react-icons/ri";
 import {
   startStudentSession,
   fetchStudentScope,
   clearStudentSession,
+  isPortalBlocked,
 } from "../../src/utils/studentScope.js";
-import "../../src/styles/AdminPages.css";
-import "../../src/styles/PortalShell.css";
 
-// Impersonation landing — opened in a NEW TAB by the admin "Sign in as Student"
-// button on the Full Student page. The student portal has no Supabase Auth: a
-// student session is a localStorage { id, token } pair (the result access token
-// IS the capability the portal trusts). The admin server put both values in this
-// URL's hash fragment (#i=<id>&t=<token>), which never reaches a server, the
-// referrer, or history. Here we establish that session, re-validate it against
-// edura_student (fetchStudentScope), and hand off to the normal portal.
-//
-// This lives OUTSIDE the (student) route group (like /login), so it is not
-// wrapped by StudentShell; after establishing the session we navigate to /home,
-// where StudentShell picks it up via getStoredSession + fetchStudentScope.
+// Impersonation landing — opened in a NEW TAB by the admin "Sign in" button on
+// the Full Student page. The student portal has no Supabase Auth: the admin
+// server puts the student id + result access token in the URL hash
+// (#i=<id>&t=<token>), which never reaches a server or the referrer. We store
+// that lightweight session, re-validate it against edura_student, then hand
+// off to the normal portal.
 export default function ImpersonatePage() {
   const router = useRouter();
   const [status, setStatus] = useState("working"); // working | failed
@@ -38,41 +33,45 @@ export default function ImpersonatePage() {
 
     const run = async () => {
       const hash = window.location.hash || "";
-      const gi = hash.match(/[#&]i=([^&]+)/);
-      const gt = hash.match(/[#&]t=([^&]+)/);
-      const id = gi ? decodeURIComponent(gi[1]) : "";
-      const token = gt ? decodeURIComponent(gt[1]) : "";
+      const idMatch = hash.match(/[#&]i=([^&]+)/);
+      const tokenMatch = hash.match(/[#&]t=([^&]+)/);
+      const id = idMatch ? decodeURIComponent(idMatch[1]) : "";
+      const token = tokenMatch ? decodeURIComponent(tokenMatch[1]) : "";
+
+      // Scrub the capability from the address bar immediately.
+      try {
+        window.history.replaceState(null, "", window.location.pathname);
+      } catch {
+        /* ignore */
+      }
+
       if (!id || !token) {
         fail("No sign-in details were provided. Please use the button in the admin dashboard.");
         return;
       }
 
-      // Establish the lightweight client session, then re-validate it resolves to
-      // a real student before committing to the hand-off.
-      startStudentSession({ id, token });
       try {
-        const scope = await fetchStudentScope();
-        if (!scope || !scope.student) {
+        startStudentSession({ id, token });
+        const student = await fetchStudentScope({ id, token });
+        if (!student || isPortalBlocked(student)) {
           clearStudentSession();
-          fail("This student's portal access is no longer valid. Ask the office to issue an access token.");
+          fail(
+            "This student's portal access is no longer valid. Ask the office to issue an access token."
+          );
           return;
         }
-        // Scrub the one-time token from the address bar before navigating.
+
         try {
-          window.history.replaceState(null, "", window.location.pathname);
+          window.sessionStorage.setItem("edura_impersonating", "1");
         } catch {
           /* ignore */
         }
-        // Flag this tab so StudentShell shows the administrator-preview banner.
-        try {
-          sessionStorage.setItem("edura_impersonating", "1");
-        } catch {
-          /* ignore */
-        }
+
+        setMessage(`Opening ${student.name}'s portal…`);
         router.replace("/home");
-      } catch (e) {
+      } catch (error) {
         clearStudentSession();
-        fail(e?.message || "Could not complete the sign-in.");
+        fail(error?.message || "Could not complete the sign-in.");
       }
     };
 
@@ -81,29 +80,43 @@ export default function ImpersonatePage() {
   }, []);
 
   return (
-    <div className="staff-login-wrap">
-      <div className="staff-login-card">
-        <div className="staff-login-brand">
-          <img src="/logo.jpg" alt="EDURA logo" />
-          <div>
-            <h1>Student Portal</h1>
-            <p>Administrator preview</p>
+    <div className="sp-boot">
+      <div className="sp-boot-card">
+        <div className="sp-brand">
+          <img className="sp-brand-logo" src="/logo.jpg" alt="EDURA logo" />
+          <div className="sp-brand-text">
+            <span className="sp-brand-name">EDURA</span>
+            <span className="sp-brand-school">Student Portal · Administrator preview</span>
           </div>
         </div>
 
         {status === "working" ? (
-          <div style={{ textAlign: "center", padding: "24px 0" }}>
-            <div className="ap-spinner" style={{ margin: "0 auto 12px" }} />
-            <p style={{ margin: 0 }}>{message}</p>
-          </div>
+          <>
+            <h1 className="sp-page-title">Preparing the preview</h1>
+            <p className="sp-page-sub">{message}</p>
+            <div className="sp-loading" style={{ padding: "12px 0" }}>
+              <RiLoader4Line className="sp-spin" style={{ fontSize: "1.8rem" }} />
+            </div>
+          </>
         ) : (
-          <div style={{ textAlign: "center", padding: "12px 0" }}>
-            <p style={{ color: "#a13834", fontWeight: 700, marginBottom: 16 }}>{message}</p>
-            <button className="staff-login-submit" style={{ maxWidth: 240, margin: "0 auto" }} onClick={() => router.replace("/login")}>
-              Back to sign in
+          <>
+            <h1 className="sp-page-title">Preview could not open</h1>
+            <p className="sp-page-sub">{message}</p>
+            <button
+              type="button"
+              className="sp-btn primary"
+              onClick={() => router.replace("/login")}
+            >
+              <RiArrowLeftLine /> Back to sign in
             </button>
-          </div>
+          </>
         )}
+
+        <div className="sp-note">
+          <RiShieldCheckLine style={{ verticalAlign: "-2px", marginRight: 6 }} />
+          Administrator preview sessions are temporary. Sign out of the student tab when
+          you are done.
+        </div>
       </div>
     </div>
   );
