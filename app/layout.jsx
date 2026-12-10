@@ -5,7 +5,7 @@ import "../src/styles/StudentPortal.css";
 export const metadata = {
   title: "EDURA Student Portal",
   description: "Lessons, assignments, attendance and results for EDURA students.",
-  icons: { icon: "/favicon.ico?v=4", apple: "/apple-touch-icon.png" },
+  icons: { icon: "/favicon.ico?v=5", apple: "/apple-touch-icon.png" },
 };
 
 // Proper mobile scaling: width follows the device, allow pinch-zoom, and let
