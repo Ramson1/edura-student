@@ -143,13 +143,29 @@ export function initials(name) {
 // Settings + announcements
 // ---------------------------------------------------------------------------
 
+const SETTINGS_COLUMNS =
+  "schoolname, session, term, nextTermBegins, nextTermFees, use_class_specific_fees, contactContent, lockResult, resultLock, parent_payments_enabled, payment_bank_name, payment_account_name, payment_account_number, payment_instructions";
+const SETTINGS_COLUMNS_LEGACY =
+  "schoolname, session, term, nextTermBegins, contactContent, lockResult, resultLock";
+
 export async function fetchSchoolSettings() {
-  const { data, error } = await supabase
+  let result = await supabase
     .from("edura_settings")
-    .select("schoolname, session, term, nextTermBegins, contactContent, lockResult, resultLock")
+    .select(SETTINGS_COLUMNS)
     .order("id", { ascending: true })
     .limit(1);
 
+  if (result.error) {
+    // Before 07_parent_payments.sql is applied, fall back to the legacy columns
+    // rather than hiding the whole portal.
+    result = await supabase
+      .from("edura_settings")
+      .select(SETTINGS_COLUMNS_LEGACY)
+      .order("id", { ascending: true })
+      .limit(1);
+  }
+
+  const { data, error } = result;
   if (error) {
     console.error("Could not load school settings:", error.message);
     return {};
@@ -161,10 +177,17 @@ export async function fetchSchoolSettings() {
     session: row.session || "",
     term: row.term || "",
     nextTermBegins: row.nextTermBegins || "",
+    nextTermFees: row.nextTermFees || 0,
+    useClassSpecificFees: row.use_class_specific_fees !== false,
     contact:
       row.contactContent && typeof row.contactContent === "object" ? row.contactContent : {},
     lockResult: row.lockResult ?? null,
     resultLock: row.resultLock ?? null,
+    parentPaymentsEnabled: row.parent_payments_enabled === true,
+    paymentBankName: row.payment_bank_name || "",
+    paymentAccountName: row.payment_account_name || "",
+    paymentAccountNumber: row.payment_account_number || "",
+    paymentInstructions: row.payment_instructions || "",
   };
 }
 

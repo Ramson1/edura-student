@@ -13,6 +13,7 @@ import {
   RiDraftLine,
   RiBookOpenLine,
   RiBarChart2Line,
+  RiWallet3Line,
   RiMessage2Line,
   RiUser3Line,
   RiMenuLine,
@@ -37,6 +38,7 @@ import { toggleTheme, useTheme } from "../utils/theme";
 
 const NAV_ITEMS = [
   { href: "/home", label: "Dashboard", icon: RiDashboardLine },
+  { href: "/payments", label: "Fees & Payments", icon: RiWallet3Line, needPayments: true },
   { href: "/announcements", label: "Announcements", icon: RiMegaphoneLine },
   { href: "/assignments", label: "Assignments", icon: RiFileTextLine },
   { href: "/attendance", label: "Attendance", icon: RiCalendarCheckLine },
@@ -184,7 +186,7 @@ function ShellFrame({ children }) {
         ) : null}
 
         <nav className="sp-nav">
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.filter((item) => !item.needPayments || settings?.parentPaymentsEnabled).map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (

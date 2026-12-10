@@ -1691,3 +1691,106 @@ html[data-theme="dark"] .sp-msg-row.own .sp-msg {
     margin: 0;
   }
 }
+
+/* Assignment submission modal */
+.sp-submit-context {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--sp-brand-border);
+  border-radius: 11px;
+  background: var(--sp-brand-soft);
+}
+.sp-submit-context strong { font-size: 0.92rem; color: var(--sp-heading); }
+.sp-submit-context span { color: var(--sp-muted); font-size: 0.75rem; }
+.sp-submit-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 13px; }
+.sp-submit-field > span:first-child {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sp-muted);
+}
+.sp-submit-field textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--sp-line-strong);
+  border-radius: 9px;
+  background: var(--sp-surface);
+  color: var(--sp-text);
+  font-size: 0.86rem;
+  outline: none;
+  resize: vertical;
+}
+.sp-submit-field textarea:focus { border-color: var(--sp-link); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sp-link) 14%, transparent); }
+.sp-submit-file {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px;
+  border: 1px dashed var(--sp-line-strong);
+  border-radius: 10px;
+  background: var(--sp-surface-2);
+  color: var(--sp-muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+  overflow: hidden;
+}
+.sp-submit-file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.modal-content { background: var(--sp-surface); color: var(--sp-text); }
+.modal-header, .modal-footer { border-color: var(--sp-line); }
+
+/* Lightweight modal styling (react-bootstrap without Bootstrap CSS) */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(2, 10, 24, 0.68);
+  overflow-y: auto;
+}
+.modal-dialog {
+  width: 100%;
+  max-width: 760px;
+  margin: 0;
+}
+.modal-content {
+  background: var(--sp-surface);
+  color: var(--sp-text);
+  border: 1px solid var(--sp-line);
+  border-radius: 16px;
+  box-shadow: var(--sp-shadow-lg);
+  overflow: hidden;
+}
+.modal-header,
+.modal-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-color: var(--sp-line);
+}
+.modal-header { justify-content: space-between; border-bottom: 1px solid var(--sp-line); }
+.modal-footer { justify-content: flex-end; border-top: 1px solid var(--sp-line); }
+.modal-title { margin: 0; color: var(--sp-heading); font-weight: 800; }
+.modal-body { padding: 18px; max-height: 68vh; overflow-y: auto; }
+.btn-close {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--sp-line);
+  border-radius: 8px;
+  background: var(--sp-surface-2);
+  color: var(--sp-muted);
+  font-size: 0;
+  cursor: pointer;
+  position: relative;
+}
+.btn-close::before { content: "×"; font-size: 22px; line-height: 1; color: var(--sp-text); }
+.btn-close:hover { background: var(--sp-brand-soft); }
+.modal-backdrop { display: none; }

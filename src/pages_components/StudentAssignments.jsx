@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Modal from "react-bootstrap/Modal";
+import { toast } from "react-toastify";
 import {
   RiFileTextLine,
   RiSearchLine,
@@ -8,8 +10,11 @@ import {
   RiAttachment2,
   RiCheckboxCircleLine,
   RiAlertLine,
-  RiBookOpenLine,
   RiCalendarLine,
+  RiEditLine,
+  RiSendPlaneFill,
+  RiUploadCloud2Line,
+  RiCloseLine,
 } from "react-icons/ri";
 
 import { useStudentScope } from "../utils/studentScope";
@@ -21,6 +26,7 @@ import {
   resolveAttachmentUrl,
 } from "../utils/studentData";
 import { PageHeader, LoadingBlock, EmptyState, Pill } from "../components/StudentUI";
+import { supabase } from "../utils/supabaseClient";
 
 const statusFor = (item) => {
   if (item.submission) return "submitted";
@@ -47,6 +53,10 @@ export default function StudentAssignments() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState("all");
+  const [submitFor, setSubmitFor] = useState(null);
+  const [submitText, setSubmitText] = useState("");
+  const [submitFile, setSubmitFile] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -96,6 +106,90 @@ export default function StudentAssignments() {
         return String(a.due_date || "9999").localeCompare(String(b.due_date || "9999"));
       });
   }, [rows, tab, query]);
+
+  const openSubmit = (item) => {
+    setSubmitFor(item);
+    setSubmitText(item.submission?.submission_text || "");
+    setSubmitFile(null);
+  };
+
+  const closeSubmit = () => {
+    if (submitting) return;
+    setSubmitFor(null);
+    setSubmitText("");
+    setSubmitFile(null);
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (!submitFor) return;
+    const text = submitText.trim();
+    const existing = submitFor.submission;
+    if (!text && !submitFile && !existing?.file_url && !existing?.attachments?.length) {
+      toast.warn("Write your answer or attach a file before submitting.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      let fileUrl = existing?.file_url || "";
+      let attachments = Array.isArray(existing?.attachments) ? existing.attachments : [];
+      if (submitFile) {
+        const safeName = String(submitFile.name || "submission").replace(/[^a-zA-Z0-9._-]/g, "_");
+        const path = `academics/assignment_submissions/${submitFor.id}/${student.id}-${Date.now()}-${safeName}`;
+        const { error: uploadError } = await supabase.storage
+          .from("edura_cbt")
+          .upload(path, submitFile, { upsert: false });
+        if (uploadError) throw uploadError;
+        const { data: publicData } = supabase.storage.from("edura_cbt").getPublicUrl(path);
+        fileUrl = publicData?.publicUrl || "";
+        attachments = [{
+          url: fileUrl,
+          name: submitFile.name,
+          size: submitFile.size,
+          type: submitFile.type,
+        }];
+      }
+
+      const payload = {
+        assignment_id: submitFor.id,
+        class: student.class,
+        subject: submitFor.subject || "",
+        student_id: student.id,
+        student_name: student.name,
+        submission_text: text,
+        file_url: fileUrl || null,
+        attachments,
+        status: "submitted",
+        submitted_at: existing?.submitted_at || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      if (existing?.id) {
+        const { error: updateError } = await supabase
+          .from("edura_assignment_submissions")
+          .update(payload)
+          .eq("id", existing.id);
+        if (updateError) throw updateError;
+      } else {
+        const { error: insertError } = await supabase
+          .from("edura_assignment_submissions")
+          .insert([payload]);
+        if (insertError) throw insertError;
+      }
+
+      toast.success(existing ? "Submission updated." : "Assignment submitted.");
+      setSubmitFor(null);
+      setSubmitText("");
+      setSubmitFile(null);
+      const fresh = await fetchAssignments(student);
+      setRows(fresh);
+    } catch (err) {
+      console.error(err);
+      toast.error(err.message || "Could not submit this assignment.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="sp-page">
@@ -229,12 +323,25 @@ export default function StudentAssignments() {
                         <RiAttachment2 /> View submitted file
                       </a>
                     ) : null}
+                    {String(item.submission.status || "").toLowerCase() === "reviewed" ? (
+                      <p className="sp-small sp-muted" style={{ margin: "8px 0 0" }}>
+                        <RiCheckboxCircleLine style={{ verticalAlign: "-2px", marginRight: 4 }} />
+                        Reviewed by your teacher.
+                      </p>
+                    ) : (
+                      <div className="sp-feed-actions">
+                        <button type="button" className="sp-btn soft sm" onClick={() => openSubmit(item)}>
+                          <RiEditLine /> Update submission
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ) : (
-                  <p className="sp-small sp-muted" style={{ margin: "10px 0 0" }}>
-                    <RiBookOpenLine style={{ verticalAlign: "-2px", marginRight: 4 }} />
-                    Submit through your teacher or the class submission window.
-                  </p>
+                  <div className="sp-feed-actions" style={{ marginTop: 10 }}>
+                    <button type="button" className="sp-btn soft sm" onClick={() => openSubmit(item)}>
+                      <RiSendPlaneFill /> Submit work
+                    </button>
+                  </div>
                 )}
               </article>
             );
@@ -248,6 +355,62 @@ export default function StudentAssignments() {
           Showing {visible.length} of {rows.length} assignments.
         </p>
       ) : null}
+
+      <Modal show={!!submitFor} onHide={closeSubmit} centered size="lg">
+        <form onSubmit={handleSubmit}>
+          <Modal.Header closeButton>
+            <Modal.Title style={{ fontSize: "1.05rem" }}>
+              {submitFor?.submission ? "Update submission" : "Submit assignment"}
+            </Modal.Title>
+          </Modal.Header>
+          <Modal.Body>
+            {submitFor ? (
+              <>
+                <div className="sp-submit-context">
+                  <strong>{submitFor.title}</strong>
+                  <span>{[submitFor.subject, submitFor.assignment_type, submitFor.term].filter(Boolean).join(" · ")}</span>
+                  <span>Due {formatDate(submitFor.due_date)}</span>
+                </div>
+                <label className="sp-submit-field">
+                  <span>Your answer</span>
+                  <textarea
+                    rows={7}
+                    value={submitText}
+                    onChange={(event) => setSubmitText(event.target.value)}
+                    placeholder="Type your answer or describe the work you are submitting…"
+                    disabled={submitting}
+                  />
+                </label>
+                <label className="sp-submit-field">
+                  <span>Attachment (optional)</span>
+                  <span className="sp-submit-file">
+                    <RiUploadCloud2Line />
+                    <span>{submitFile ? submitFile.name : submitFor.submission?.file_url ? "Replace current file" : "Choose a PDF, image or document"}</span>
+                    <input
+                      type="file"
+                      onChange={(event) => setSubmitFile(event.target.files?.[0] || null)}
+                      disabled={submitting}
+                    />
+                  </span>
+                </label>
+                {submitFor.submission?.file_url ? (
+                  <a className="sp-small" href={resolveAttachmentUrl(submitFor.submission.file_url)} target="_blank" rel="noopener noreferrer">
+                    View current submitted file
+                  </a>
+                ) : null}
+              </>
+            ) : null}
+          </Modal.Body>
+          <Modal.Footer>
+            <button type="button" className="sp-btn ghost" onClick={closeSubmit} disabled={submitting}>
+              <RiCloseLine /> Cancel
+            </button>
+            <button type="submit" className="sp-btn primary" disabled={submitting}>
+              {submitting ? "Submitting…" : <><RiSendPlaneFill /> {submitFor?.submission ? "Update submission" : "Submit assignment"}</>}
+            </button>
+          </Modal.Footer>
+        </form>
+      </Modal>
     </div>
   );
 }

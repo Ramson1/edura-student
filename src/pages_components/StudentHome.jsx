@@ -13,6 +13,7 @@ import {
   RiCheckboxCircleLine,
   RiAlertLine,
   RiUser3Line,
+  RiWallet3Line,
   RiDashboardLine,
 } from "react-icons/ri";
 
@@ -273,6 +274,7 @@ export default function StudentHome() {
             { href: "/attendance", label: "Attendance", icon: RiCalendarCheckLine },
             { href: "/lesson_plans", label: "Lesson plans", icon: RiBookOpenLine },
             { href: "/results", label: "Results", icon: RiBarChart2Line },
+            ...(settings?.parentPaymentsEnabled ? [{ href: "/payments", label: "Fees & payments", icon: RiWallet3Line }] : []),
             { href: "/chat", label: "Message the school", icon: RiMegaphoneLine },
           ].map((link) => {
             const Icon = link.icon;
